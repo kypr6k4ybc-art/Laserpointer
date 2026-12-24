@@ -16,14 +16,20 @@
   button.aktiv { background:#c22; }
   #menueknopf { flex:0 0 56px; }
   #status { text-align:center; }
-  #menue { background:#222; border-radius:12px; padding:14px; }
-  #menue[hidden] { display:none; }
-  #menue label { display:block; margin-bottom:8px; }
-  #groesse { width:100%; margin:4px 0 18px; }
-  #feld { flex:1; min-height:0; border:2px solid #e33; border-radius:16px;
+  .menue { background:#222; border-radius:12px; padding:14px; overflow-y:auto; }
+  .menue[hidden] { display:none; }
+  .menue label { display:block; margin-bottom:8px; }
+  .menue .reihe { margin-bottom:14px; }
+  .menue input { width:100%; margin:2px 0 14px; }
+  .menue button { padding:11px 8px; }
+  #farben button { height:40px; padding:0; border:3px solid transparent; }
+  #farben button.aktiv { border-color:#fff; box-shadow:0 0 0 2px #111 inset; }
+  .enden { display:flex; justify-content:space-between; color:#888; font-size:14px; }
+  #feld { flex:1; min-height:90px; border:2px solid #e33; border-radius:16px;
           touch-action:none; display:flex; align-items:center;
           justify-content:center; text-align:center; color:#888; padding:16px; }
-  #zurueck, #weiter { padding:26px 8px; font-size:22px; touch-action:none; }
+  #zurueck, #weiter { padding:24px 8px; font-size:22px; touch-action:none; }
+  #schwarz { flex:none; background:#000; border:1px solid #666; touch-action:none; }
 </style>
 </head>
 <body>
@@ -33,7 +39,7 @@
   <button id="menueknopf" aria-label="Einstellungen">&#9881;&#65038;</button>
 </div>
 <div id="status">Nicht verbunden</div>
-<div id="menue" hidden>
+<div id="menue" class="menue" hidden>
   <label for="groesse">Größe: <span id="groessenzahl"></span></label>
   <input id="groesse" type="range" min="10" max="100" step="2">
   <label>Form</label>
@@ -41,12 +47,22 @@
     <button id="formpunkt">Punkt</button>
     <button id="formzeiger">Zeiger</button>
   </div>
+  <label>Farbe</label>
+  <div class="reihe" id="farben"></div>
+  <button id="tempooeffnen" style="width:100%">Empfindlichkeit &rsaquo;</button>
+</div>
+<div id="tempomenue" class="menue" hidden>
+  <button id="tempozurueck" style="width:100%; margin-bottom:14px">&lsaquo; Einstellungen</button>
+  <label for="tempo">Empfindlichkeit bei Bewegung: <span id="tempozahl"></span></label>
+  <input id="tempo" type="range" min="1" max="10" step="1" style="margin-bottom:4px">
+  <div class="enden"><span>langsam</span><span>schnell</span></div>
 </div>
 <div id="feld">Mit dem Finger über das Feld fahren</div>
 <div class="reihe">
   <button id="zurueck">&#9664;&#65038; Zurück</button>
   <button id="weiter">Weiter &#9654;&#65038;</button>
 </div>
+<button id="schwarz">Bildschirm schwarz ein / aus</button>
 <script>
 // Diese beiden Kennungen müssen mit denen im PC-Programm übereinstimmen.
 const DIENST = "7a1e0001-5c3b-4f7e-9d21-3b8c6f2a9e10";
@@ -117,7 +133,8 @@ function position(x, y) {
 }
 
 // Zwei Bytes bedeuten: Befehl und Wert.
-// 1 = Blättern (0 zurück, 1 weiter), 2 = Größe, 3 = Form (0 Punkt, 1 Zeiger)
+// 1 = Blättern (0 zurück, 1 weiter), 2 = Größe, 3 = Form (0 Punkt, 1 Zeiger),
+// 4 = Farbe (Nummer aus der Liste FARBEN), 5 = Bildschirm schwarz umschalten
 function befehl(art, wert) {
   if (!kanal) return;
   befehle.push(new Uint8Array([art, wert]).buffer);
@@ -136,10 +153,9 @@ function finger(e) {
 }
 
 // ---- Bewegung ----
-// So viele Grad Drehung reichen für die ganze Bildschirmbreite bzw. -höhe.
-// Kleinere Zahl = Punkt bewegt sich schneller.
-const GRAD_BREITE = 40;
-const GRAD_HOEHE  = 24;
+// So viele Grad Drehung reichen für die ganze Bildschirmbreite.
+// Kleinere Zahl = Punkt bewegt sich schneller. Stufe 5 ergibt 40 Grad.
+let gradBreite = 40;
 let bewegung = false, gedrueckt = false, start = null, lage = null, px = 0.5, py = 0.5;
 
 window.addEventListener("deviceorientation", (e) => {
@@ -150,8 +166,8 @@ window.addEventListener("deviceorientation", (e) => {
   // Drehung seit dem Drücken, auch über die Grenze 360 -> 0 hinweg
   const dreh = ((lage.a - start.a + 540) % 360) - 180;
   const kipp = lage.b - start.b;
-  const zx = 0.5 - dreh / GRAD_BREITE;
-  const zy = 0.5 - kipp / GRAD_HOEHE;
+  const zx = 0.5 - dreh / gradBreite;
+  const zy = 0.5 - kipp / (gradBreite * 0.6);
   px += (zx - px) * 0.5;   // etwas glätten gegen Zittern
   py += (zy - py) * 0.5;
   position(px, py);
@@ -203,32 +219,57 @@ feld.addEventListener("pointercancel", losgelassen);
 // ---- Blättern ----
 document.getElementById("zurueck").addEventListener("pointerdown", () => befehl(1, 0));
 document.getElementById("weiter").addEventListener("pointerdown", () => befehl(1, 1));
+document.getElementById("schwarz").addEventListener("pointerdown", () => befehl(5, 0));
 
 // ---- Einstellungen (bleiben auf dem iPhone gespeichert) ----
 const menue = document.getElementById("menue");
 const regler = document.getElementById("groesse");
 const formPunkt = document.getElementById("formpunkt");
 const formZeiger = document.getElementById("formzeiger");
-let form = 0, vorschauUhr = null;
+const tempoRegler = document.getElementById("tempo");
+const tempoMenue = document.getElementById("tempomenue");
+// Reihenfolge muss zur Liste im PC-Programm passen
+const FARBEN = [["Rot","#ff0000"], ["Grün","#00e000"], ["Blau","#0080ff"],
+                ["Gelb","#ffe000"], ["Pink","#ff00c8"], ["Weiß","#ffffff"]];
+const farbKnoepfe = FARBEN.map(([name, wert], nr) => {
+  const k = document.createElement("button");
+  k.style.background = wert;
+  k.setAttribute("aria-label", name);
+  k.onclick = () => { farbe = nr; geaendert(); };
+  document.getElementById("farben").appendChild(k);
+  return k;
+});
+let form = 0, farbe = 0, vorschauUhr = null;
 try {
   regler.value = localStorage.getItem("groesse") || 20;
   form = localStorage.getItem("form") === "1" ? 1 : 0;
-} catch (f) { regler.value = 20; }
+  farbe = Number(localStorage.getItem("farbe")) || 0;
+  if (!FARBEN[farbe]) farbe = 0;
+  tempoRegler.value = localStorage.getItem("tempo") || 5;
+} catch (f) { regler.value = 20; tempoRegler.value = 5; }
+
+function tempoAnwenden() {
+  document.getElementById("tempozahl").textContent = tempoRegler.value;
+  gradBreite = 40 * Math.pow(2, (5 - tempoRegler.value) / 2.5);
+}
 
 function anzeigen() {
   document.getElementById("groessenzahl").textContent = regler.value;
   formPunkt.className = form === 0 ? "aktiv" : "";
   formZeiger.className = form === 1 ? "aktiv" : "";
+  farbKnoepfe.forEach((k, nr) => { k.className = nr === farbe ? "aktiv" : ""; });
 }
 function einstellungenSenden() {
   befehl(2, Number(regler.value));
   befehl(3, form);
+  befehl(4, farbe);
 }
 function geaendert() {
   anzeigen();
   try {
     localStorage.setItem("groesse", regler.value);
     localStorage.setItem("form", form);
+    localStorage.setItem("farbe", farbe);
   } catch (f) {}
   einstellungenSenden();
   // kurze Vorschau in der Bildschirmmitte
@@ -236,11 +277,22 @@ function geaendert() {
   clearTimeout(vorschauUhr);
   vorschauUhr = setTimeout(() => { if (!gedrueckt) ausblenden(); }, 1500);
 }
-document.getElementById("menueknopf").onclick = () => { menue.hidden = !menue.hidden; };
+document.getElementById("menueknopf").onclick = () => {
+  const offen = !menue.hidden || !tempoMenue.hidden;
+  menue.hidden = offen;
+  tempoMenue.hidden = true;
+};
+document.getElementById("tempooeffnen").onclick = () => { menue.hidden = true; tempoMenue.hidden = false; };
+document.getElementById("tempozurueck").onclick = () => { menue.hidden = false; tempoMenue.hidden = true; };
+tempoRegler.addEventListener("input", () => {
+  tempoAnwenden();
+  try { localStorage.setItem("tempo", tempoRegler.value); } catch (f) {}
+});
 regler.addEventListener("input", geaendert);
 formPunkt.onclick = () => { form = 0; geaendert(); };
 formZeiger.onclick = () => { form = 1; geaendert(); };
 anzeigen();
+tempoAnwenden();
 </script>
 </body>
 </html>
