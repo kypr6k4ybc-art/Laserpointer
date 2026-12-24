@@ -25,11 +25,14 @@
   #farben button { height:40px; padding:0; border:3px solid transparent; }
   #farben button.aktiv { border-color:#fff; box-shadow:0 0 0 2px #111 inset; }
   .enden { display:flex; justify-content:space-between; color:#888; font-size:14px; }
-  #feld { flex:1; min-height:90px; border:2px solid #e33; border-radius:16px;
+  /* Quadrat mit 70 % der Breite; bei offenem Menü darf es flacher werden */
+  #feld { flex:0 1000 70vw; width:70vw; min-height:90px; align-self:center; border:2px solid #e33; border-radius:16px;
           touch-action:none; display:flex; align-items:center;
           justify-content:center; text-align:center; color:#888; padding:16px; }
-  #zurueck, #weiter { padding:24px 8px; font-size:22px; touch-action:none; }
-  #schwarz { flex:none; background:#000; border:1px solid #666; touch-action:none; }
+  #blaettern { flex:1 0 76px; max-height:150px; }
+  #zurueck, #weiter { font-size:24px; touch-action:none; }
+  /* Abstand, damit man beim Blättern nicht aus Versehen daraufdrückt */
+  #schwarz { flex:none; margin-top:auto; background:#000; border:1px solid #666; touch-action:none; }
 </style>
 </head>
 <body>
@@ -58,7 +61,7 @@
   <div class="enden"><span>langsam</span><span>schnell</span></div>
 </div>
 <div id="feld">Mit dem Finger über das Feld fahren</div>
-<div class="reihe">
+<div class="reihe" id="blaettern">
   <button id="zurueck">&#9664;&#65038; Zurück</button>
   <button id="weiter">Weiter &#9654;&#65038;</button>
 </div>
