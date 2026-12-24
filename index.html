@@ -25,8 +25,8 @@
   #farben button { height:40px; padding:0; border:3px solid transparent; }
   #farben button.aktiv { border-color:#fff; box-shadow:0 0 0 2px #111 inset; }
   .enden { display:flex; justify-content:space-between; color:#888; font-size:14px; }
-  /* Quadrat mit 70 % der Breite; bei offenem Menü darf es flacher werden */
-  #feld { flex:0 1000 70vw; width:70vw; min-height:90px; align-self:center; border:2px solid #e33; border-radius:16px;
+  /* 70 % der Breite, 16:9 wie der PC-Bildschirm; bei offenem Menü darf es flacher werden */
+  #feld { flex:0 1000 calc(70vw * 9 / 16); width:70vw; min-height:90px; align-self:center; border:2px solid #e33; border-radius:16px;
           touch-action:none; display:flex; align-items:center;
           justify-content:center; text-align:center; color:#888; padding:16px; }
   #blaettern { flex:1 0 76px; max-height:150px; }
