@@ -66,6 +66,12 @@
     <button id="formauto">Auto</button>
   </div>
   <div class="reihe" id="farben"></div>
+  <div class="reihe">
+    <label>Anzeige</label>
+    <button id="anzeige0">Autom.</button>
+    <button id="anzeige1">Bild 1</button>
+    <button id="anzeige2">Bild 2</button>
+  </div>
   <button id="tempooeffnen" style="width:100%">Empfindlichkeit &rsaquo;</button>
 </div>
 <div id="tempomenue" class="menue" hidden>
@@ -151,7 +157,8 @@ function position(x, y) {
 
 // Zwei Bytes bedeuten: Befehl und Wert.
 // 1 = Blättern (0 zurück, 1 weiter), 2 = Größe, 3 = Form (0 Punkt, 1 Zeiger, 2 Auto),
-// 5 = Bildschirm schwarz umschalten.
+// 5 = Bildschirm schwarz umschalten,
+// 6 = Anzeige (0 automatisch auf der Folie, 1 Hauptbildschirm, 2 zweiter Bildschirm).
 // Drei Bytes bedeuten: Farbe als Rot, Grün, Blau.
 function befehl(art, wert) {
   if (!kanal) return;
@@ -260,13 +267,20 @@ const farbKnoepfe = FARBEN.map(([name, wert], nr) => {
   document.getElementById("farben").appendChild(k);
   return k;
 });
-let form = 0, farbe = 0, vorschauUhr = null;
+const anzeigeKnoepfe = [0, 1, 2].map((nr) => {
+  const k = document.getElementById("anzeige" + nr);
+  k.onclick = () => { anzeige = nr; geaendert(); };
+  return k;
+});
+let form = 0, farbe = 0, anzeige = 0, vorschauUhr = null;
 try {
   regler.value = localStorage.getItem("groesse") || 20;
   form = Number(localStorage.getItem("form")) || 0;
   if (form > 2) form = 0;
   farbe = Number(localStorage.getItem("farbe")) || 0;
   if (!FARBEN[farbe]) farbe = 0;
+  anzeige = Number(localStorage.getItem("anzeige")) || 0;
+  if (anzeige > 2) anzeige = 0;
   tempoRegler.value = localStorage.getItem("tempo") || 5;
 } catch (f) { regler.value = 20; tempoRegler.value = 5; }
 
@@ -280,11 +294,13 @@ function anzeigen() {
   formPunkt.className = form === 0 ? "aktiv" : "";
   formZeiger.className = form === 1 ? "aktiv" : "";
   formAuto.className = form === 2 ? "aktiv" : "";
+  anzeigeKnoepfe.forEach((k, nr) => { k.className = nr === anzeige ? "aktiv" : ""; });
   farbKnoepfe.forEach((k, nr) => { k.className = nr === farbe ? "aktiv" : ""; });
 }
 function einstellungenSenden() {
   befehl(2, Number(regler.value));
   befehl(3, form);
+  befehl(6, anzeige);
   if (!kanal) return;
   const f = parseInt(FARBEN[farbe][1].slice(1), 16);
   befehle.push(new Uint8Array([f >> 16, (f >> 8) & 255, f & 255]).buffer);
@@ -296,6 +312,7 @@ function geaendert() {
     localStorage.setItem("groesse", regler.value);
     localStorage.setItem("form", form);
     localStorage.setItem("farbe", farbe);
+    localStorage.setItem("anzeige", anzeige);
   } catch (f) {}
   einstellungenSenden();
   // kurze Vorschau in der Bildschirmmitte
