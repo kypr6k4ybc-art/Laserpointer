@@ -8,16 +8,18 @@
   body { margin:0; height:100vh; height:100dvh; display:flex; flex-direction:column;
          background:#111; color:#fff; font-family:sans-serif;
          -webkit-user-select:none; user-select:none; }
-  button { margin:16px; padding:18px; font-size:20px; }
-  #status { text-align:center; }
+  button { margin:16px 16px 0; padding:18px; font-size:20px; }
+  #status { text-align:center; margin-top:12px; }
   #feld { flex:1; margin:16px; border:2px solid #e33; border-radius:16px;
-          touch-action:none; }
+          touch-action:none; display:flex; align-items:center;
+          justify-content:center; text-align:center; color:#888; padding:16px; }
 </style>
 </head>
 <body>
 <button id="knopf">Verbinden</button>
+<button id="modus">Modus: Finger</button>
 <div id="status">Nicht verbunden</div>
-<div id="feld"></div>
+<div id="feld">Mit dem Finger über das Feld fahren</div>
 <script>
 // Diese beiden Kennungen müssen mit denen im PC-Programm übereinstimmen.
 const DIENST = "7a1e0001-5c3b-4f7e-9d21-3b8c6f2a9e10";
@@ -67,19 +69,92 @@ async function senden() {
   sendet = false;
 }
 
-// Position im Feld als zwei Zahlen von 0 bis 65535 (je 2 Bytes).
-function finger(e) {
-  const r = feld.getBoundingClientRect();
-  const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-  const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+// Position als zwei Zahlen von 0 bis 65535 (je 2 Bytes).
+function position(x, y) {
+  x = Math.min(1, Math.max(0, x));
+  y = Math.min(1, Math.max(0, y));
   const d = new DataView(new ArrayBuffer(4));
   d.setUint16(0, Math.round(x * 65535), true);
   d.setUint16(2, Math.round(y * 65535), true);
   naechste = d.buffer;
   senden();
 }
-feld.addEventListener("pointerdown", finger);
-feld.addEventListener("pointermove", finger);
+
+// Ein einzelnes Byte bedeutet: Punkt ausblenden.
+function ausblenden() {
+  naechste = new Uint8Array([0]).buffer;
+  senden();
+}
+
+function finger(e) {
+  const r = feld.getBoundingClientRect();
+  position((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+}
+
+// ---- Bewegung ----
+// So viele Grad Drehung reichen für die ganze Bildschirmbreite bzw. -höhe.
+// Kleinere Zahl = Punkt bewegt sich schneller.
+const GRAD_BREITE = 40;
+const GRAD_HOEHE  = 24;
+let bewegung = false, gedrueckt = false, start = null, lage = null, px = 0.5, py = 0.5;
+
+window.addEventListener("deviceorientation", (e) => {
+  if (e.alpha === null || e.beta === null) return;
+  lage = { a: e.alpha, b: e.beta };
+  if (!bewegung || !gedrueckt) return;
+  if (!start) { start = lage; px = py = 0.5; }
+  // Drehung seit dem Drücken, auch über die Grenze 360 -> 0 hinweg
+  const dreh = ((lage.a - start.a + 540) % 360) - 180;
+  const kipp = lage.b - start.b;
+  const zx = 0.5 - dreh / GRAD_BREITE;
+  const zy = 0.5 - kipp / GRAD_HOEHE;
+  px += (zx - px) * 0.5;   // etwas glätten gegen Zittern
+  py += (zy - py) * 0.5;
+  position(px, py);
+});
+
+const modus = document.getElementById("modus");
+modus.onclick = async () => {
+  if (bewegung) {
+    bewegung = false;
+    modus.textContent = "Modus: Finger";
+    feld.textContent = "Mit dem Finger über das Feld fahren";
+    return;
+  }
+  try {
+    if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) {
+      const antwort = await DeviceOrientationEvent.requestPermission();
+      if (antwort !== "granted") {
+        feld.textContent = "Bewegung wurde nicht erlaubt";
+        return;
+      }
+    }
+    bewegung = true;
+    modus.textContent = "Modus: Bewegung";
+    feld.textContent = "Feld gedrückt halten und mit dem iPhone zeigen";
+    setTimeout(() => {
+      if (bewegung && !lage) feld.textContent = "Keine Bewegungsdaten vom iPhone";
+    }, 2000);
+  } catch (f) {
+    feld.textContent = "Bewegung geht nicht: " + (f.message || f);
+  }
+};
+
+feld.addEventListener("pointerdown", (e) => {
+  gedrueckt = true;
+  start = null;
+  if (!bewegung) finger(e);
+});
+feld.addEventListener("pointermove", (e) => {
+  if (gedrueckt && !bewegung) finger(e);
+});
+function losgelassen() {
+  if (!gedrueckt) return;
+  gedrueckt = false;
+  ausblenden();
+}
+feld.addEventListener("pointerup", losgelassen);
+feld.addEventListener("pointercancel", losgelassen);
 </script>
 </body>
 </html>
