@@ -29,12 +29,13 @@
   #feld { flex:0 1000 calc(70vw * 9 / 16); width:70vw; min-height:90px; align-self:center; border:2px solid #e33; border-radius:16px;
           touch-action:none; display:flex; align-items:center;
           justify-content:center; text-align:center; color:#888; padding:16px; }
-  /* Feld in die Bildschirmmitte rücken (105px = Knöpfe und Status darüber) */
-  #feld { margin-top:max(0px, calc(50vh - 70vw * 9 / 32 - 105px)); }
+  /* Feld knapp über die Bildschirmmitte rücken: 105px = Knöpfe und Status darüber,
+     60px = etwa 1 cm höher, dafür so viel Luft zu Zurück/Weiter */
+  #feld { margin-top:max(0px, calc(50vh - 70vw * 9 / 32 - 165px)); margin-bottom:60px; }
   @supports (height:1dvh) {
-    #feld { margin-top:max(0px, calc(50dvh - 70vw * 9 / 32 - 105px)); }
+    #feld { margin-top:max(0px, calc(50dvh - 70vw * 9 / 32 - 165px)); }
   }
-  .menue:not([hidden]) ~ #feld { margin-top:0; }
+  .menue:not([hidden]) ~ #feld { margin-top:0; margin-bottom:0; }
   #blaettern { flex:1 0 76px; max-height:150px; margin-bottom:16px; }
   #zurueck, #weiter { font-size:24px; touch-action:none; }
   /* Abstand, damit man beim Blättern nicht aus Versehen daraufdrückt */
