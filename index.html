@@ -2,24 +2,51 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Laserpointer</title>
 <style>
+  * { box-sizing:border-box; }
   body { margin:0; height:100vh; height:100dvh; display:flex; flex-direction:column;
+         gap:12px; padding:12px 12px calc(12px + env(safe-area-inset-bottom));
          background:#111; color:#fff; font-family:sans-serif;
          -webkit-user-select:none; user-select:none; }
-  button { margin:16px 16px 0; padding:18px; font-size:20px; }
-  #status { text-align:center; margin-top:12px; }
-  #feld { flex:1; margin:16px; border:2px solid #e33; border-radius:16px;
+  .reihe { display:flex; gap:12px; }
+  button { flex:1; padding:14px 8px; font-size:18px; border:0; border-radius:12px;
+           background:#333; color:#fff; touch-action:manipulation; }
+  button.aktiv { background:#c22; }
+  #menueknopf { flex:0 0 56px; }
+  #status { text-align:center; }
+  #menue { background:#222; border-radius:12px; padding:14px; }
+  #menue[hidden] { display:none; }
+  #menue label { display:block; margin-bottom:8px; }
+  #groesse { width:100%; margin:4px 0 18px; }
+  #feld { flex:1; min-height:0; border:2px solid #e33; border-radius:16px;
           touch-action:none; display:flex; align-items:center;
           justify-content:center; text-align:center; color:#888; padding:16px; }
+  #zurueck, #weiter { padding:26px 8px; font-size:22px; touch-action:none; }
 </style>
 </head>
 <body>
-<button id="knopf">Verbinden</button>
-<button id="modus">Modus: Finger</button>
+<div class="reihe">
+  <button id="knopf">Verbinden</button>
+  <button id="modus">Modus: Finger</button>
+  <button id="menueknopf" aria-label="Einstellungen">&#9881;&#65038;</button>
+</div>
 <div id="status">Nicht verbunden</div>
+<div id="menue" hidden>
+  <label for="groesse">Größe: <span id="groessenzahl"></span></label>
+  <input id="groesse" type="range" min="10" max="100" step="2">
+  <label>Form</label>
+  <div class="reihe">
+    <button id="formpunkt">Punkt</button>
+    <button id="formzeiger">Zeiger</button>
+  </div>
+</div>
 <div id="feld">Mit dem Finger über das Feld fahren</div>
+<div class="reihe">
+  <button id="zurueck">&#9664;&#65038; Zurück</button>
+  <button id="weiter">Weiter &#9654;&#65038;</button>
+</div>
 <script>
 // Diese beiden Kennungen müssen mit denen im PC-Programm übereinstimmen.
 const DIENST = "7a1e0001-5c3b-4f7e-9d21-3b8c6f2a9e10";
@@ -27,6 +54,7 @@ const KANAL  = "7a1e0002-5c3b-4f7e-9d21-3b8c6f2a9e10";
 const statusText = document.getElementById("status");
 const feld = document.getElementById("feld");
 let kanal = null, naechste = null, sendet = false;
+let befehle = [];   // Blättern und Einstellungen: davon darf nichts verloren gehen
 
 document.getElementById("knopf").onclick = async () => {
   try {
@@ -45,17 +73,25 @@ document.getElementById("knopf").onclick = async () => {
     const dienst = await server.getPrimaryService(DIENST);
     kanal = await dienst.getCharacteristic(KANAL);
     statusText.textContent = "Verbunden";
+    befehle = [];
+    einstellungenSenden();
   } catch (f) {
     statusText.textContent = "Fehler: " + (f.message || f);
   }
 };
 
-// Sendet immer nur die neueste Position, damit sich nichts aufstaut.
+// Befehle der Reihe nach, bei Positionen nur die neueste, damit sich nichts aufstaut.
 async function senden() {
   if (sendet) return;
   sendet = true;
   try {
-    while (naechste && kanal) {
+    while (kanal && (befehle.length || naechste)) {
+      if (befehle.length) {
+        const b = befehle.shift();
+        if (kanal.writeValueWithResponse) await kanal.writeValueWithResponse(b);
+        else await kanal.writeValue(b);
+        continue;
+      }
       const daten = naechste;
       naechste = null;
       if (kanal.writeValueWithoutResponse)
@@ -77,6 +113,14 @@ function position(x, y) {
   d.setUint16(0, Math.round(x * 65535), true);
   d.setUint16(2, Math.round(y * 65535), true);
   naechste = d.buffer;
+  senden();
+}
+
+// Zwei Bytes bedeuten: Befehl und Wert.
+// 1 = Blättern (0 zurück, 1 weiter), 2 = Größe, 3 = Form (0 Punkt, 1 Zeiger)
+function befehl(art, wert) {
+  if (!kanal) return;
+  befehle.push(new Uint8Array([art, wert]).buffer);
   senden();
 }
 
@@ -155,6 +199,48 @@ function losgelassen() {
 }
 feld.addEventListener("pointerup", losgelassen);
 feld.addEventListener("pointercancel", losgelassen);
+
+// ---- Blättern ----
+document.getElementById("zurueck").addEventListener("pointerdown", () => befehl(1, 0));
+document.getElementById("weiter").addEventListener("pointerdown", () => befehl(1, 1));
+
+// ---- Einstellungen (bleiben auf dem iPhone gespeichert) ----
+const menue = document.getElementById("menue");
+const regler = document.getElementById("groesse");
+const formPunkt = document.getElementById("formpunkt");
+const formZeiger = document.getElementById("formzeiger");
+let form = 0, vorschauUhr = null;
+try {
+  regler.value = localStorage.getItem("groesse") || 20;
+  form = localStorage.getItem("form") === "1" ? 1 : 0;
+} catch (f) { regler.value = 20; }
+
+function anzeigen() {
+  document.getElementById("groessenzahl").textContent = regler.value;
+  formPunkt.className = form === 0 ? "aktiv" : "";
+  formZeiger.className = form === 1 ? "aktiv" : "";
+}
+function einstellungenSenden() {
+  befehl(2, Number(regler.value));
+  befehl(3, form);
+}
+function geaendert() {
+  anzeigen();
+  try {
+    localStorage.setItem("groesse", regler.value);
+    localStorage.setItem("form", form);
+  } catch (f) {}
+  einstellungenSenden();
+  // kurze Vorschau in der Bildschirmmitte
+  position(0.5, 0.5);
+  clearTimeout(vorschauUhr);
+  vorschauUhr = setTimeout(() => { if (!gedrueckt) ausblenden(); }, 1500);
+}
+document.getElementById("menueknopf").onclick = () => { menue.hidden = !menue.hidden; };
+regler.addEventListener("input", geaendert);
+formPunkt.onclick = () => { form = 0; geaendert(); };
+formZeiger.onclick = () => { form = 1; geaendert(); };
+anzeigen();
 </script>
 </body>
 </html>
