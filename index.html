@@ -72,7 +72,10 @@
     <button id="anzeige1">Bild 1</button>
     <button id="anzeige2">Bild 2</button>
   </div>
-  <button id="tempooeffnen" style="width:100%">Empfindlichkeit &rsaquo;</button>
+  <div class="reihe" style="margin-bottom:0">
+    <button id="tempooeffnen">Empfindlichkeit &rsaquo;</button>
+    <button id="notizen">Notizansicht</button>
+  </div>
 </div>
 <div id="tempomenue" class="menue" hidden>
   <button id="tempozurueck" style="width:100%; margin-bottom:14px">&lsaquo; Einstellungen</button>
@@ -158,7 +161,8 @@ function position(x, y) {
 // Zwei Bytes bedeuten: Befehl und Wert.
 // 1 = Blättern (0 zurück, 1 weiter), 2 = Größe, 3 = Form (0 Punkt, 1 Zeiger, 2 Auto),
 // 5 = Bildschirm schwarz umschalten,
-// 6 = Anzeige (0 automatisch auf der Folie, 1 Hauptbildschirm, 2 zweiter Bildschirm).
+// 6 = Anzeige (0 automatisch auf der Folie, 1 Hauptbildschirm, 2 zweiter Bildschirm),
+// 7 = Folie in der Notizansicht am PC mit der Maus markieren.
 // Drei Bytes bedeuten: Farbe als Rot, Grün, Blau.
 function befehl(art, wert) {
   if (!kanal) return;
@@ -320,6 +324,7 @@ function geaendert() {
   clearTimeout(vorschauUhr);
   vorschauUhr = setTimeout(() => { if (!gedrueckt) ausblenden(); }, 1500);
 }
+document.getElementById("notizen").onclick = () => befehl(7, 0);
 document.getElementById("menueknopf").onclick = () => {
   const offen = !menue.hidden || !tempoMenue.hidden;
   menue.hidden = offen;
