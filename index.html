@@ -16,13 +16,17 @@
   button.aktiv { background:#c22; }
   #menueknopf { flex:0 0 56px; }
   #status { text-align:center; }
-  .menue { background:#222; border-radius:12px; padding:14px; overflow-y:auto; }
+  .menue { background:#222; border-radius:12px; padding:12px; overflow-y:auto; }
   .menue[hidden] { display:none; }
   .menue label { display:block; margin-bottom:8px; }
-  .menue .reihe { margin-bottom:14px; }
+  .menue .reihe { margin-bottom:10px; align-items:center; }
+  #menue label { flex:0 0 74px; margin:0; font-size:15px; }
+  #menue input { flex:1; min-width:0; margin:4px 0; }
+  #menue button { padding:8px; font-size:16px; }
   .menue input { width:100%; margin:2px 0 14px; }
   .menue button { padding:11px 8px; }
-  #farben button { height:40px; padding:0; border:3px solid transparent; }
+  #farben { display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; }
+  #farben button { height:32px; padding:0; border:3px solid #444; }
   #farben button.aktiv { border-color:#fff; box-shadow:0 0 0 2px #111 inset; }
   .enden { display:flex; justify-content:space-between; color:#888; font-size:14px; }
   /* 70 % der Breite, 16:9 wie der PC-Bildschirm; bei offenem Menü darf es flacher werden */
@@ -35,7 +39,8 @@
   @supports (height:1dvh) {
     #feld { margin-top:max(0px, calc(50dvh - 70vw * 9 / 32 - 165px)); }
   }
-  .menue:not([hidden]) ~ #feld { margin-top:0; margin-bottom:0; }
+  .menue:not([hidden]) ~ #feld { margin-top:0; margin-bottom:0; min-height:70px; }
+  .menue:not([hidden]) ~ #blaettern { flex-basis:60px; margin-bottom:4px; }
   #blaettern { flex:1 0 76px; max-height:150px; margin-bottom:16px; }
   #zurueck, #weiter { font-size:24px; touch-action:none; }
   /* Abstand, damit man beim Blättern nicht aus Versehen daraufdrückt */
@@ -50,14 +55,16 @@
 </div>
 <div id="status">Nicht verbunden</div>
 <div id="menue" class="menue" hidden>
-  <label for="groesse">Größe: <span id="groessenzahl"></span></label>
-  <input id="groesse" type="range" min="10" max="100" step="2">
-  <label>Form</label>
   <div class="reihe">
+    <label for="groesse">Größe <span id="groessenzahl"></span></label>
+    <input id="groesse" type="range" min="10" max="100" step="2">
+  </div>
+  <div class="reihe">
+    <label>Form</label>
     <button id="formpunkt">Punkt</button>
     <button id="formzeiger">Zeiger</button>
+    <button id="formauto">Auto</button>
   </div>
-  <label>Farbe</label>
   <div class="reihe" id="farben"></div>
   <button id="tempooeffnen" style="width:100%">Empfindlichkeit &rsaquo;</button>
 </div>
@@ -143,8 +150,9 @@ function position(x, y) {
 }
 
 // Zwei Bytes bedeuten: Befehl und Wert.
-// 1 = Blättern (0 zurück, 1 weiter), 2 = Größe, 3 = Form (0 Punkt, 1 Zeiger),
-// 4 = Farbe (Nummer aus der Liste FARBEN), 5 = Bildschirm schwarz umschalten
+// 1 = Blättern (0 zurück, 1 weiter), 2 = Größe, 3 = Form (0 Punkt, 1 Zeiger, 2 Auto),
+// 5 = Bildschirm schwarz umschalten.
+// Drei Bytes bedeuten: Farbe als Rot, Grün, Blau.
 function befehl(art, wert) {
   if (!kanal) return;
   befehle.push(new Uint8Array([art, wert]).buffer);
@@ -236,11 +244,14 @@ const menue = document.getElementById("menue");
 const regler = document.getElementById("groesse");
 const formPunkt = document.getElementById("formpunkt");
 const formZeiger = document.getElementById("formzeiger");
+const formAuto = document.getElementById("formauto");
 const tempoRegler = document.getElementById("tempo");
 const tempoMenue = document.getElementById("tempomenue");
-// Reihenfolge muss zur Liste im PC-Programm passen
-const FARBEN = [["Rot","#ff0000"], ["Grün","#00e000"], ["Blau","#0080ff"],
-                ["Gelb","#ffe000"], ["Pink","#ff00c8"], ["Weiß","#ffffff"]];
+// Farben lassen sich hier frei ändern, das PC-Programm bleibt dabei gleich
+const FARBEN = [["Rot","#ff0000"], ["Dunkelgrün","#008a2e"], ["Blau","#0033ff"],
+                ["Gelb","#ffe000"], ["Berry","#a8115a"], ["Weiß","#ffffff"],
+                ["Orange","#ff7a00"], ["Türkis","#00b8c4"], ["Violett","#7a1fd1"],
+                ["Schwarz","#000000"]];
 const farbKnoepfe = FARBEN.map(([name, wert], nr) => {
   const k = document.createElement("button");
   k.style.background = wert;
@@ -252,7 +263,8 @@ const farbKnoepfe = FARBEN.map(([name, wert], nr) => {
 let form = 0, farbe = 0, vorschauUhr = null;
 try {
   regler.value = localStorage.getItem("groesse") || 20;
-  form = localStorage.getItem("form") === "1" ? 1 : 0;
+  form = Number(localStorage.getItem("form")) || 0;
+  if (form > 2) form = 0;
   farbe = Number(localStorage.getItem("farbe")) || 0;
   if (!FARBEN[farbe]) farbe = 0;
   tempoRegler.value = localStorage.getItem("tempo") || 5;
@@ -267,12 +279,16 @@ function anzeigen() {
   document.getElementById("groessenzahl").textContent = regler.value;
   formPunkt.className = form === 0 ? "aktiv" : "";
   formZeiger.className = form === 1 ? "aktiv" : "";
+  formAuto.className = form === 2 ? "aktiv" : "";
   farbKnoepfe.forEach((k, nr) => { k.className = nr === farbe ? "aktiv" : ""; });
 }
 function einstellungenSenden() {
   befehl(2, Number(regler.value));
   befehl(3, form);
-  befehl(4, farbe);
+  if (!kanal) return;
+  const f = parseInt(FARBEN[farbe][1].slice(1), 16);
+  befehle.push(new Uint8Array([f >> 16, (f >> 8) & 255, f & 255]).buffer);
+  senden();
 }
 function geaendert() {
   anzeigen();
@@ -301,6 +317,7 @@ tempoRegler.addEventListener("input", () => {
 regler.addEventListener("input", geaendert);
 formPunkt.onclick = () => { form = 0; geaendert(); };
 formZeiger.onclick = () => { form = 1; geaendert(); };
+formAuto.onclick = () => { form = 2; geaendert(); };
 anzeigen();
 tempoAnwenden();
 </script>
